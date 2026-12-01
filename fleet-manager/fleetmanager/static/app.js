@@ -688,6 +688,43 @@ function removeAppDialog(s, name, title) {
   $("#cf", d).oninput = () => { $("#go", d).disabled = $("#cf", d).value.trim() !== name; };
   $("#go", d).onclick = e => busy(e.currentTarget, async () => { const r = await api("POST", `/api/sites/${s.id}/uninstall-app`, { app: name, confirm: $("#cf", d).value.trim(), remove_from_server: $("#rs", d).checked }); d.close(); startJob(r.job_id, `Remove ${name} from ${s.domain}`); });
 }
+const EMPTY_RESERVED = new Set(["frappe", "erpnext", "hrms", "payments", "lending", "healthcare", "education", "webshop", "crm", "helpdesk", "insights", "builder", "print_designer", "test", "tests"]);
+function emptyAppName(domain) {
+  let n = domain.split(".")[0].toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "site";
+  if (!/^[a-z]/.test(n)) n = "app_" + n;
+  if (EMPTY_RESERVED.has(n)) n += "_app";
+  return n.slice(0, 60);
+}
+function uploadDbDialog(s) {
+  const d = dialog("Upload database", `<div class="note warn" style="margin-top:0">This <b>replaces all data</b> of ${esc(s.domain)} with the contents of the file. A safety backup is taken first, and the Administrator password becomes the one stored in that database.</div>
+    <label class="l">Database file <span class="faint">(.sql or .sql.gz)</span></label><input type="file" id="fl" accept=".sql,.gz">
+    <label class="l">Type <b>${esc(s.domain)}</b> to confirm</label><input id="cf" autocomplete="off" spellcheck="false">
+    <div class="meter" id="pg" hidden style="margin-top:14px"><i style="width:0"></i></div><div class="hint" id="pgt"></div>`,
+    `<button class="btn" data-close>Cancel</button><button class="btn danger" id="go" disabled>Upload and replace</button>`, { noFocus: true });
+  const ok = () => { const f = $("#fl", d).files[0]; $("#go", d).disabled = !(f && /\.(sql|sql\.gz)$/i.test(f.name) && $("#cf", d).value.trim().toLowerCase() === s.domain); };
+  $("#fl", d).onchange = ok; $("#cf", d).oninput = ok;
+  $("#go", d).onclick = e => {
+    const btn = e.currentTarget, f = $("#fl", d).files[0]; btn.disabled = true; $("#fl", d).disabled = true; $("#cf", d).disabled = true; $("#pg", d).hidden = false;
+    const x = new XMLHttpRequest();
+    x.open("PUT", `/api/sites/${s.id}/upload-db?filename=${encodeURIComponent(f.name)}&confirm=${encodeURIComponent($("#cf", d).value.trim())}`);
+    x.upload.onprogress = ev => { if (ev.lengthComputable) { $("#pg i", d).style.width = (100 * ev.loaded / ev.total) + "%"; $("#pgt", d).textContent = `Uploading… ${Math.round(ev.loaded / 1048576)} of ${Math.round(ev.total / 1048576) || 1} MB`; } };
+    x.onload = () => {
+      let r = {}; try { r = JSON.parse(x.responseText); } catch { /* ignore */ }
+      if (x.status === 200) { d.close(); startJob(r.job_id, `Upload database to ${s.domain}`); return; }
+      toast(typeof r.detail === "string" ? r.detail : "Upload failed (" + x.status + ")", true); d.close();
+    };
+    x.onerror = () => { toast("Upload failed: connection lost", true); d.close(); };
+    x.send(f);
+  };
+}
+function removeAppDialog(s, name, title) {
+  const d = dialog("Remove app", `<div class="note warn" style="margin-top:0">This <b>uninstalls ${esc(title)}</b> from ${esc(s.domain)}. <b>Its data on this site is deleted</b> (a backup is taken first so it can be restored).</div>
+    <label class="check"><input type="checkbox" id="rs"><div><b>Also delete the app's code from the server</b><div class="hint">Only possible when no other site on ${esc(s.server_name)} uses it. Leave unticked if unsure.</div></div></label>
+    <label class="l">Type <b>${esc(name)}</b> to confirm</label><input id="cf" autocomplete="off" spellcheck="false">`,
+    `<button class="btn" data-close>Cancel</button><button class="btn danger" id="go" disabled>Remove app</button>`, { noFocus: true });
+  $("#cf", d).oninput = () => { $("#go", d).disabled = $("#cf", d).value.trim() !== name; };
+  $("#go", d).onclick = e => busy(e.currentTarget, async () => { const r = await api("POST", `/api/sites/${s.id}/uninstall-app`, { app: name, confirm: $("#cf", d).value.trim(), remove_from_server: $("#rs", d).checked }); d.close(); startJob(r.job_id, `Remove ${name} from ${s.domain}`); });
+}
 function installAppDialog(s, avail) {
   if (!avail.length) { dialog("Install app", `<p class="muted" style="margin:0">Every app in the registry is already installed on this site. Add more under <a href="#/apps" style="text-decoration:underline" data-close>Apps</a>.</p>`, `<button class="btn primary" data-close>OK</button>`, { noFocus: true }); return; }
   const d = dialog("Install app", `<p class="muted" style="margin:0 0 8px">A backup of <b>${esc(s.domain)}</b> is taken first. Apps not yet on the server are downloaded there (this can take several minutes).</p>
