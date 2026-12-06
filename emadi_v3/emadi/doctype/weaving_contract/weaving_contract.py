@@ -215,7 +215,7 @@ def create_beam_items(doc):
 		item.item_code = item_code
 		item.item_name = item_code
 		item.item_group = "Beam"
-		item.stock_uom = "Nos"
+		item.stock_uom = "Lbs"
 		item.is_stock_item = 1
 		item.insert(ignore_permissions=True)
 		created.append(item_code)
