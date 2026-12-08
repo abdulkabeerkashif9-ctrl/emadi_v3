@@ -376,16 +376,23 @@ function calculate_total(frm) {
 // Issue Yarn
 // ---------------------------------------------------------------------
 function open_issue_yarn_dialog(frm) {
-	let rows = (frm.doc.bom_items || []).map((row) => {
-		let remaining = flt(row.yarn_qty) - flt(row.yarn_issued);
-		return {
-			row_name: row.name,
+	// One line per yarn - the same yarn on several finish items is added up.
+	let by_yarn = {};
+	(frm.doc.bom_items || []).forEach((row) => {
+		if (!row.yarn_count) {
+			return;
+		}
+		let r = (by_yarn[row.yarn_count] = by_yarn[row.yarn_count] || {
 			yarn_count: row.yarn_count,
-			yarn_qty: row.yarn_qty,
-			yarn_issued: row.yarn_issued,
-			remaining: remaining
-		};
+			yarn_qty: 0,
+			yarn_issued: 0,
+			remaining: 0
+		});
+		r.yarn_qty += flt(row.yarn_qty);
+		r.yarn_issued += flt(row.yarn_issued);
+		r.remaining += Math.max(flt(row.yarn_qty) - flt(row.yarn_issued), 0);
 	});
+	let rows = Object.values(by_yarn);
 
 	if (!rows.length) {
 		frappe.msgprint(__("No yarn rows on this Weaving Contract."));
@@ -406,10 +413,10 @@ function open_issue_yarn_dialog(frm) {
 			// Scoped to this dialog's own wrapper, not a global id lookup -
 			// same reasoning as Issue Fabric's dialog (dyeing_contract.js).
 			let entries = rows
-				.map((r) => {
-					let $row = dialog.$wrapper.find(`[data-row-name="${r.row_name}"]`);
+				.map((r, i) => {
+					let $row = dialog.$wrapper.find(`[data-row-index="${i}"]`);
 					return {
-						row_name: r.row_name,
+						yarn_count: r.yarn_count,
 						qty: flt($row.find('[data-field="qty"]').val())
 					};
 				})
@@ -443,13 +450,13 @@ function open_issue_yarn_dialog(frm) {
 
 	let rows_html = rows
 		.map(
-			(r) => `
-		<tr data-row-name="${frappe.utils.escape_html(r.row_name)}">
+			(r, i) => `
+		<tr data-row-index="${i}">
 			<td>${frappe.utils.escape_html(r.yarn_count)}</td>
 			<td class="text-right">${format_number(r.yarn_qty)}</td>
 			<td class="text-right">${format_number(r.yarn_issued)}</td>
 			<td class="text-right">${format_number(r.remaining)}</td>
-			<td><input type="number" step="any" class="form-control" data-field="qty" value="0"></td>
+			<td><input type="number" step="any" class="form-control" data-field="qty" value="${flt(r.remaining, 3)}"></td>
 		</tr>`
 		)
 		.join("");

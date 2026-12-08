@@ -38,7 +38,7 @@ from emadi_v3.emadiv3.emadi_defaults import get_default_warehouse
 
 @frappe.whitelist()
 def issue_yarn(weaving_contract, rows):
-	"""rows: JSON list of {"row_name": <BOM Items row name>, "qty": <float, Lbs>}.
+	"""rows: JSON list of {"yarn_count": <yarn item>, "qty": <float, Lbs>} (or "row_name" of one BOM Items row).
 	Returns the inserted (not yet submitted) Stock Entry doc, for the
 	browser to route to - same "user reviews and submits it himself"
 	pattern as Issue Fabric."""
@@ -82,25 +82,39 @@ def issue_yarn(weaving_contract, rows):
 		if not qty:
 			continue
 
-		row_name = entry.get("row_name")
-		bom_row = bom_rows_by_name.get(row_name)
-		if not bom_row:
-			frappe.throw(_("Row {0} not found on Weaving Contract {1}").format(row_name, wc.name))
-		if not bom_row.yarn_count:
-			frappe.throw(_("Row #{0} has no Yarn Count set - can't issue.").format(bom_row.idx))
+		# One entry per YARN (clubbed over every finish item); a row_name still works.
+		if entry.get("row_name"):
+			targets = [bom_rows_by_name.get(entry["row_name"])]
+			if not targets[0]:
+				frappe.throw(_("Row {0} not found on Weaving Contract {1}").format(entry["row_name"], wc.name))
+		else:
+			targets = [r for r in wc.bom_items if r.yarn_count == entry.get("yarn_count")]
+			if not targets:
+				frappe.throw(_("Yarn {0} not found on Weaving Contract {1}").format(entry.get("yarn_count"), wc.name))
 
-		se.append(
-			"items",
-			{
-				"s_warehouse": SOURCE_WAREHOUSE,
-				"t_warehouse": TARGET_WAREHOUSE,
-				"item_code": bom_row.yarn_count,
-				"qty": qty,
-				"uom": frappe.db.get_value("Item", bom_row.yarn_count, "stock_uom"),
-				"custom_bom_item": row_name,
-			},
-		)
-		issued_any = True
+		# Allocate to the finish items in table order, each up to what it still needs;
+		# anything beyond the total remaining goes on the last row.
+		left = qty
+		for i, bom_row in enumerate(targets):
+			if not bom_row.yarn_count:
+				frappe.throw(_("Row #{0} has no Yarn Count set - can't issue.").format(bom_row.idx))
+			remaining = max(flt(bom_row.yarn_qty) - flt(bom_row.get("yarn_issued")), 0)
+			part = left if i == len(targets) - 1 else min(left, remaining)
+			if part <= 0:
+				continue
+			left -= part
+			se.append(
+				"items",
+				{
+					"s_warehouse": SOURCE_WAREHOUSE,
+					"t_warehouse": TARGET_WAREHOUSE,
+					"item_code": bom_row.yarn_count,
+					"qty": part,
+					"uom": frappe.db.get_value("Item", bom_row.yarn_count, "stock_uom"),
+					"custom_bom_item": bom_row.name,
+				},
+			)
+			issued_any = True
 
 	if not issued_any:
 		frappe.throw(_("Enter a qty to issue for at least one yarn."))
