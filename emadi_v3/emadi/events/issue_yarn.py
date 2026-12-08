@@ -92,29 +92,23 @@ def issue_yarn(weaving_contract, rows):
 			if not targets:
 				frappe.throw(_("Yarn {0} not found on Weaving Contract {1}").format(entry.get("yarn_count"), wc.name))
 
-		# Allocate to the finish items in table order, each up to what it still needs;
-		# anything beyond the total remaining goes on the last row.
-		left = qty
-		for i, bom_row in enumerate(targets):
-			if not bom_row.yarn_count:
-				frappe.throw(_("Row #{0} has no Yarn Count set - can't issue.").format(bom_row.idx))
-			remaining = max(flt(bom_row.yarn_qty) - flt(bom_row.get("yarn_issued")), 0)
-			part = left if i == len(targets) - 1 else min(left, remaining)
-			if part <= 0:
-				continue
-			left -= part
-			se.append(
-				"items",
-				{
-					"s_warehouse": SOURCE_WAREHOUSE,
-					"t_warehouse": TARGET_WAREHOUSE,
-					"item_code": bom_row.yarn_count,
-					"qty": part,
-					"uom": frappe.db.get_value("Item", bom_row.yarn_count, "stock_uom"),
-					"custom_bom_item": bom_row.name,
-				},
-			)
-			issued_any = True
+		# One Stock Entry row per yarn; custom_bom_item only links it back to this
+		# contract (the split per finish item is worked out in sync_yarn_issued_totals).
+		first = targets[0]
+		if not first.yarn_count:
+			frappe.throw(_("Row #{0} has no Yarn Count set - can't issue.").format(first.idx))
+		se.append(
+			"items",
+			{
+				"s_warehouse": SOURCE_WAREHOUSE,
+				"t_warehouse": TARGET_WAREHOUSE,
+				"item_code": first.yarn_count,
+				"qty": qty,
+				"uom": frappe.db.get_value("Item", first.yarn_count, "stock_uom"),
+				"custom_bom_item": first.name,
+			},
+		)
+		issued_any = True
 
 	if not issued_any:
 		frappe.throw(_("Enter a qty to issue for at least one yarn."))
@@ -138,26 +132,34 @@ def sync_yarn_issued_totals(weaving_contract):
 	if not row_names:
 		return {"changed": False}
 
+	# issued per YARN from submitted Stock Entries, then spread over that yarn's
+	# rows (finish items) in table order, each up to its Yarn Qty, excess on the last
 	totals = frappe.db.sql(
 		"""
-		select sed.custom_bom_item as row_name,
-		       sum(sed.qty) as yarn_issued
+		select sed.item_code, sum(sed.qty) as yarn_issued
 		from `tabStock Entry Detail` sed
 		inner join `tabStock Entry` se on se.name = sed.parent
 		where se.docstatus = 1
 		  and sed.custom_bom_item in %(row_names)s
-		group by sed.custom_bom_item
+		group by sed.item_code
 		""",
 		{"row_names": row_names},
 		as_dict=True,
 	)
-	totals_by_row = {t.row_name: flt(t.yarn_issued) for t in totals}
+	left = {t.item_code: flt(t.yarn_issued) for t in totals}
+
+	rows_by_yarn = {}
+	for row in wc.bom_items or []:
+		rows_by_yarn.setdefault(row.yarn_count, []).append(row)
 
 	changed = False
-	for row in wc.bom_items or []:
-		real_yarn_issued = totals_by_row.get(row.name, 0.0)
-		if abs(real_yarn_issued - flt(row.get("yarn_issued"))) > 0.0001:
-			frappe.db.set_value("BOM Items", row.name, "yarn_issued", real_yarn_issued)
-			changed = True
+	for yarn, rows in rows_by_yarn.items():
+		pool = left.get(yarn, 0.0)
+		for i, row in enumerate(rows):
+			part = pool if i == len(rows) - 1 else min(pool, flt(row.yarn_qty))
+			pool -= part
+			if abs(part - flt(row.get("yarn_issued"))) > 0.0001:
+				frappe.db.set_value("BOM Items", row.name, "yarn_issued", part)
+				changed = True
 
 	return {"changed": changed}
