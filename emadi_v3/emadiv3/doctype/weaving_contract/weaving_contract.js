@@ -225,10 +225,6 @@ frappe.ui.form.on('Weaving Contract', {
 	},
 
 	type: function(frm) {
-		// Multi Item only exists for Commercial contracts
-		if (frm.doc.type != "Commercial" && frm.doc.multi_item_weaving_contract) {
-			frm.set_value("multi_item_weaving_contract", 0);
-		}
 		toggle_multi_item(frm);
 	},
 	multi_item_weaving_contract: function(frm) {
@@ -271,7 +267,7 @@ frappe.ui.form.on('Weaving Contract', {
 });
 
 function is_multi_item(frm) {
-	return frm.doc.type == "Commercial" && frm.doc.multi_item_weaving_contract;
+	return !!frm.doc.multi_item_weaving_contract;
 }
 
 function get_finish_item_names(frm) {
@@ -584,7 +580,7 @@ function get_items_from_sales_order(frm) {
 						return
 					}
 					if (items.length > 1) {
-						// several unique items: straight into a Commercial Multi Item contract
+						// several unique items: straight into a Multi Item contract
 						fetch_multi_item(frm, values.sales_order)
 						return
 					}
@@ -600,7 +596,7 @@ function get_items_from_sales_order(frm) {
 function fetch_multi_item(frm, sales_order) {
 	frappe.call({
 		method: "emadi_v3.emadi.events.get_items_from_sales_order.get_multi_item_weaving_data",
-		args: { sales_order: sales_order },
+		args: { sales_order: sales_order, contract_type: frm.doc.type || null },
 		freeze: true,
 		callback: function(r) {
 			let data = r.message
@@ -608,7 +604,9 @@ function fetch_multi_item(frm, sales_order) {
 
 			frm.set_value('sales_order', sales_order)
 			frm.set_value('sales_order_item', data.sales_order_item)
-			frm.set_value('type', 'Commercial')
+			if (data.type) {
+				frm.set_value('type', data.type)
+			}
 			frm.set_value('multi_item_weaving_contract', 1)
 
 			frm.clear_table('finish_items')

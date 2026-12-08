@@ -66,16 +66,16 @@ def get_weaving_items_from_sales_order(sales_order, item_code):
 
 
 @frappe.whitelist()
-def create_weaving_contract_from_sales_order(sales_order, item_code=None):
+def create_weaving_contract_from_sales_order(sales_order, item_code=None, contract_type=None):
 	"""Sales Order -> Weaving Contract button: unsaved draft, prefilled with
 	the same data as the picker above, routed to by the browser."""
-	multi = _get_multi_item_data(sales_order) if not item_code else None
+	multi = _get_multi_item_data(sales_order, contract_type) if not item_code else None
 	if multi:
 		# Several unique items on the Sales Order: one Commercial, Multi Item contract
 		wc = frappe.new_doc("Weaving Contract")
 		wc.sales_order = sales_order
 		wc.sales_order_item = multi["sales_order_item"]
-		wc.type = "Commercial"
+		wc.type = contract_type or "Commercial"
 		wc.multi_item_weaving_contract = 1
 		for row in multi["finish_items"]:
 			wc.append("finish_items", row)
@@ -175,9 +175,9 @@ def _get_weaving_data_from_sales_order(sales_order, item_code):
 	}
 
 
-def _get_multi_item_data(sales_order):
-	"""Several unique finish items on one Sales Order become ONE Commercial,
-	Multi Item Weaving Contract: a Finish Items row per item (Order Qty, Finish
+def _get_multi_item_data(sales_order, contract_type=None):
+	"""Several unique finish items on one Sales Order become ONE Multi Item
+	Weaving Contract (any type): a Finish Items row per item (Order Qty, Finish
 	Weight and Greige Weight from the item's Towel Costing Sheet) and BOM Items
 	rows tagged with their Finish Item. Returns None when the Sales Order has
 	fewer than two weavable items (the normal single item flow applies)."""
@@ -187,6 +187,7 @@ def _get_multi_item_data(sales_order):
 	if len(items) < 2:
 		return None
 
+	commercial = (contract_type or "Commercial") == "Commercial"
 	finish_items = []
 	bom_items = []
 	sales_order_item = None
@@ -207,6 +208,10 @@ def _get_multi_item_data(sales_order):
 		for row in data["bom_items"]:
 			row = dict(row)
 			row["finish_item"] = item["item_code"]
+			if not commercial:
+				# Internal / Outsourced: yarn comes from the item's Towel Costing Sheet and its Sales Order balance
+				bom_items.append(row)
+				continue
 			# Commercial formula (same as Weaving Contract's save-time one)
 			row["yarn_qty"] = (
 				(gross_weight * order_qty / 1000)
@@ -223,11 +228,12 @@ def _get_multi_item_data(sales_order):
 		"sales_order_item": sales_order_item,
 		"finish_items": finish_items,
 		"bom_items": bom_items,
+		"type": contract_type or "Commercial",
 	}
 
 
 @frappe.whitelist()
-def get_multi_item_weaving_data(sales_order):
+def get_multi_item_weaving_data(sales_order, contract_type=None):
 	"""Weaving Contract's own "Get Items From > Sales Order": the payload for a
 	multi item contract, or None if the Sales Order has a single weavable item."""
-	return _get_multi_item_data(sales_order)
+	return _get_multi_item_data(sales_order, contract_type)

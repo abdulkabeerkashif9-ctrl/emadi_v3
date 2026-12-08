@@ -136,37 +136,42 @@ def get_contract_tcs(doc):
 def validate_contract_yarn_balance(doc, hard=True):
 	"""Every BOM Items row must fit inside what's left of its yarn on the
 	Sales Order (other submitted contracts excluded from `used`, this one
-	not counted). Rows for a yarn that isn't on the TCS aren't checked."""
+	not counted). Rows for a yarn that isn't on the TCS aren't checked.
+	A Multi Item contract is checked per Finish Item (the row's own Finish Item)."""
 	if not (doc.get("sales_order") and doc.get("construction")):
 		return
 
-	balances = get_yarn_balances(doc.sales_order, doc.construction, exclude_contract=doc.name)
-
+	multi = bool(doc.get("multi_item_weaving_contract"))
+	balances = {}
 	asked = {}
 	for row in doc.get("bom_items") or []:
-		k = _key(doc.construction, row.get("for"), row.yarn_count)
-		if k in balances:
+		item = (row.get("finish_item") if multi else None) or doc.construction
+		if item not in balances:
+			balances[item] = get_yarn_balances(doc.sales_order, item, exclude_contract=doc.name)
+		k = _key(item, row.get("for"), row.yarn_count)
+		if k in balances[item]:
 			asked[k] = asked.get(k, 0) + flt(row.yarn_qty)
 
 	over = []
 	for k, qty in asked.items():
-		bal = balances[k]["balance"]
+		b = balances[k[0]][k]
+		bal = b["balance"]
 		if qty > bal + TOLERANCE:
 			over.append(
 				_("{0} ({1}): {2} lbs entered, only {3} lbs left (required {4}, already contracted {5})").format(
-					k[2],
+					(k[0] + " - " if multi else "") + k[2],
 					k[1] or "-",
 					frappe.format(qty, {"fieldtype": "Float"}),
 					frappe.format(bal, {"fieldtype": "Float"}),
-					frappe.format(balances[k]["required"], {"fieldtype": "Float"}),
-					frappe.format(balances[k]["used"], {"fieldtype": "Float"}),
+					frappe.format(b["required"], {"fieldtype": "Float"}),
+					frappe.format(b["used"], {"fieldtype": "Float"}),
 				)
 			)
 
 	if not over:
 		return
 
-	msg = _("Yarn exceeds the Sales Order {0} balance for {1}:").format(doc.sales_order, doc.construction)
+	msg = _("Yarn exceeds the Sales Order {0} balance for {1}:").format(doc.sales_order, doc.construction if not multi else ", ".join(balances))
 	msg += "<br>" + "<br>".join(over)
 	if hard:
 		frappe.throw(msg, title=_("Yarn Balance Exceeded"))

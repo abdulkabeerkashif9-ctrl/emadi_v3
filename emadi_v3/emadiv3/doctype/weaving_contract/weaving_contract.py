@@ -87,7 +87,7 @@ class WeavingContract(Document):
 
 
 def is_multi_item(doc):
-	return doc.get("type") == "Commercial" and cint(doc.get("multi_item_weaving_contract"))
+	return bool(cint(doc.get("multi_item_weaving_contract")))
 
 
 def sync_multi_item_fields(doc):
@@ -247,7 +247,25 @@ def sync_yarn_driven_fields(doc):
 	doc.total_consumption = flt(total_yarn, 6)
 	doc.total_bags = flt(total_bags, 6)
 
-	if not commercial and doc.get("sales_order") and doc.get("construction"):
+	if not commercial and is_multi_item(doc) and doc.get("sales_order"):
+		# every Finish Item's Order Qty follows its own yarn lbs / its TCS lbs per piece
+		for fi in doc.get("finish_items") or []:
+			tcs = frappe.db.get_value(
+				"Sales Order Item",
+				{"parent": doc.sales_order, "item_code": fi.finish_item, "custom_towel_costing_sheet": ["is", "set"]},
+				"custom_towel_costing_sheet",
+			)
+			lines = get_tcs_lines(tcs, fi.finish_item)
+			per_piece_total = sum(line["per_pc"] for line in lines.values())
+			if per_piece_total:
+				fi.order_qty = sum(
+					flt(row.yarn_qty)
+					for row in doc.get("bom_items") or []
+					if row.get("finish_item") == fi.finish_item
+					and (fi.finish_item, (row.get("for") or "").strip(), row.yarn_count or "") in lines
+				) / per_piece_total
+		doc.fabric_qty = sum(flt(r.order_qty) for r in doc.get("finish_items") or [])
+	elif not commercial and doc.get("sales_order") and doc.get("construction"):
 		tcs = get_contract_tcs(doc)
 		lines = get_tcs_lines(tcs, doc.construction)
 		per_piece_total = sum(line["per_pc"] for line in lines.values())

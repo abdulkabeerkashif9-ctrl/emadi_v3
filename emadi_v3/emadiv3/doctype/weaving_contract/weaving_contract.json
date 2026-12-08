@@ -106,6 +106,7 @@
   {
    "fieldname": "type",
    "fieldtype": "Link",
+   "reqd": 1,
    "label": "Weaving Type",
    "options": "Weaving Type"
   },
@@ -114,7 +115,7 @@
    "fieldtype": "Check",
    "label": "Multi Item Weaving Contract",
    "default": "0",
-   "depends_on": "eval:doc.type=='Commercial'"
+   "depends_on": "eval:doc.type"
   },
   {
    "allow_on_submit": 1,
@@ -143,14 +144,14 @@
    "fieldname": "section_item",
    "fieldtype": "Section Break",
    "label": "Finish Item",
-   "depends_on": "eval:!(doc.type=='Commercial' && doc.multi_item_weaving_contract)"
+   "depends_on": "eval:!doc.multi_item_weaving_contract"
   },
   {
    "fieldname": "construction",
    "fieldtype": "Link",
    "label": "Finish Item",
    "options": "Item",
-   "mandatory_depends_on": "eval:!(doc.type=='Commercial' && doc.multi_item_weaving_contract)"
+   "mandatory_depends_on": "eval:!doc.multi_item_weaving_contract"
   },
   {
    "fieldname": "gsm",
@@ -195,14 +196,14 @@
    "fieldname": "section_finish_items",
    "fieldtype": "Section Break",
    "label": "Finish Items",
-   "depends_on": "eval:doc.type=='Commercial' && doc.multi_item_weaving_contract"
+   "depends_on": "eval:doc.multi_item_weaving_contract"
   },
   {
    "fieldname": "finish_items",
    "fieldtype": "Table",
    "label": "Finish Items",
    "options": "Weaving Contract Finish Item",
-   "mandatory_depends_on": "eval:doc.type=='Commercial' && doc.multi_item_weaving_contract"
+   "mandatory_depends_on": "eval:doc.multi_item_weaving_contract"
   },
   {
    "fieldname": "rate_section",
