@@ -36,18 +36,26 @@ def _key(item_code, for_, yarn):
 def get_tcs_lines(towel_costing_sheet, item_code):
 	"""Raw Materials lines of one TCS for one finish item, merged per
 	(for, yarn): {key: {"per_pc": lbs per piece, "bags_per_pc": bags per
-	piece, "ratio": ratio}}"""
+	piece, "ratio": ratio}} - lbs on the GREIGE weight (see below)"""
 	lines = {}
 	if not towel_costing_sheet:
 		return lines
 	tcs = frappe.get_cached_doc("Towel Costing Sheet", towel_costing_sheet)
+	# Yarn is worked out on the GREIGE weight (weaving needs the greige, not the finished piece): the TCS stores yarn on the
+	# finish weight, so every line is scaled by greige weight / finish weight of this article's Finish Item row.
+	scale = 1.0
+	for f in tcs.get("finish_item_towel_costing") or []:
+		if f.article == item_code:
+			if flt(f.finish_weight) and flt(f.greige_weight):
+				scale = flt(f.greige_weight) / flt(f.finish_weight)
+			break
 	for m in tcs.get("materials") or []:
 		if m.item != item_code or not m.raw_material:
 			continue
 		k = _key(item_code, m.get("for"), m.raw_material)
 		line = lines.setdefault(k, {"per_pc": 0.0, "bags_per_pc": 0.0, "ratio": 0.0})
-		line["per_pc"] += flt(m.yarn_required_in_lbs)
-		line["bags_per_pc"] += flt(m.bags_reqd)
+		line["per_pc"] += flt(m.yarn_required_in_lbs) * scale
+		line["bags_per_pc"] += flt(m.bags_reqd) * scale
 		line["ratio"] += flt(m.ratio)
 	return lines
 
