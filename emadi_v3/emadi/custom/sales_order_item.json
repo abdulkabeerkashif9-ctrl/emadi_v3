@@ -14,7 +14,6 @@
    "creation": "2026-09-08 00:00:00.000000",
    "default": "0",
    "depends_on": null,
-   "description": "Cumulative quantity already committed to submitted Weaving Contracts.",
    "docstatus": 0,
    "dt": "Sales Order Item",
    "fetch_from": null,

@@ -224,7 +224,6 @@
    "insert_after": "custom_weight_lbs",
    "in_list_view": 1,
    "read_only": 1,
-   "description": "Qty in stock UOM (Qty as per Stock UOM)",
    "dt": "Delivery Note Item",
    "name": "Delivery Note Item-custom_pieces",
    "doctype": "Custom Field"

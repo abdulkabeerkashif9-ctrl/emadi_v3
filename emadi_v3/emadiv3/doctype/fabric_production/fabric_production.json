@@ -159,7 +159,6 @@
   },
   {
    "default": "1",
-   "description": "<span style=\"font-weight: bold; color: orange;\">\nNOTE: If checked it allows 0 valuation,\nif Un checked it does not allow 0 valuation.\n</span>",
    "fieldname": "valuation_type",
    "fieldtype": "Check",
    "label": " <span style=\"font-weight: bold; color: Green;\">Conversion </span>"

@@ -62,8 +62,7 @@
   {
    "fieldname": "fabric_qty",
    "fieldtype": "Float",
-   "label": "Order Qty",
-   "description": "When linked to a Sales Order this is calculated on save from the yarn lbs: total Yarn Qty / Towel Costing Sheet lbs per piece."
+   "label": "Order Qty"
   },
   {
    "default": "0",

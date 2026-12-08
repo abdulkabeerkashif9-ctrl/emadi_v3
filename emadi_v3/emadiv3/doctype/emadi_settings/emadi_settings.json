@@ -65,8 +65,7 @@
    "fieldname": "so_default_warehouse",
    "fieldtype": "Link",
    "label": "Sales Order Default Warehouse",
-   "options": "Warehouse",
-   "description": "Delivery warehouse (set_warehouse) filled into new Sales Orders"
+   "options": "Warehouse"
   },
   {
    "fieldname": "sec_cpy_1",
@@ -77,8 +76,7 @@
    "fieldname": "cpy_target_warehouse",
    "fieldtype": "Link",
    "label": "Customer Provided Yarn Warehouse",
-   "options": "Warehouse",
-   "description": "Where yarn received from the customer / weaver (Material Receipt) is stored"
+   "options": "Warehouse"
   },
   {
    "fieldname": "sec_yarn_2",
@@ -206,8 +204,7 @@
    "fieldname": "dlm_finish_warehouse",
    "fieldtype": "Link",
    "label": "DLM Finish Warehouse",
-   "options": "Warehouse",
-   "description": "Default finished-goods warehouse of DLM"
+   "options": "Warehouse"
   },
   {
    "fieldname": "sec_dyeing_8",
@@ -233,8 +230,7 @@
   {
    "fieldname": "sec_mapping",
    "fieldtype": "Section Break",
-   "label": "Apply Warehouse Defaults To Other Documents",
-   "description": "For documents whose code is not in this app: every empty warehouse field listed here is filled from the setting above when the document is created or saved. Leave 'Table Field' empty for a field on the document itself."
+   "label": "Apply Warehouse Defaults To Other Documents"
   },
   {
    "fieldname": "warehouse_defaults",

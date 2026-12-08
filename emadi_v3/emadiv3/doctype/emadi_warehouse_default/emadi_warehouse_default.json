@@ -25,28 +25,24 @@
    "fieldname": "table_field",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Table Field",
-   "description": "Child table fieldname on the document (blank = field is on the document itself)"
+   "label": "Table Field"
   },
   {
    "fieldname": "fieldname",
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Warehouse Field",
-   "reqd": 1,
-   "description": "Fieldname to fill, e.g. source_warehouse"
+   "reqd": 1
   },
   {
    "fieldname": "condition_field",
    "fieldtype": "Data",
-   "label": "Only When Field",
-   "description": "Optional: only rows where this field ..."
+   "label": "Only When Field"
   },
   {
    "fieldname": "condition_value",
    "fieldtype": "Data",
-   "label": "Equals",
-   "description": "... has this value, e.g. Weft"
+   "label": "Equals"
   },
   {
    "fieldname": "setting",

@@ -1607,7 +1607,6 @@
    "creation": "2026-11-22 10:00:00.000000",
    "default": null,
    "depends_on": null,
-   "description": "Set automatically for Commercial Weaving Contracts.",
    "docstatus": 0,
    "dt": "Stock Entry",
    "fetch_from": null,
