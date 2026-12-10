@@ -164,6 +164,8 @@ def _get_weaving_data_from_sales_order(sales_order, item_code):
 		if per_piece_total:
 			order_qty = total_lbs / per_piece_total
 
+	bom_items = _split_by_dyed_lots(sales_order, item_code, bom_items)
+
 	return {
 		"item_code": item_code,
 		"order_qty": order_qty,
@@ -237,3 +239,45 @@ def get_multi_item_weaving_data(sales_order, contract_type=None):
 	"""Weaving Contract's own "Get Items From > Sales Order": the payload for a
 	multi item contract, or None if the Sales Order has a single weavable item."""
 	return _get_multi_item_data(sales_order, contract_type)
+
+
+def _split_by_dyed_lots(sales_order, item_code, bom_items):
+	"""Yarn Dyed items: a yarn that was dyed on submitted Yarn Dyed Dyeing Contracts of this Sales Order goes into the BOM as one
+	row per dyed lot - same item and type (For), with the lot's Yarn Batch - instead of the plain TCS row. The yarn qty still
+	to contract is shared between the lots by their ratio, so the yarn balance stays the same."""
+	lots = frappe.db.sql(
+		"""
+		select dci.yarn_item, dci.purpose, dci.yarn_batch, sum(dci.ratio) as ratio
+		from `tabDyeing Contract Item` dci
+		inner join `tabDyeing Contract` dc on dc.name = dci.parent and dci.parenttype = 'Dyeing Contract'
+		where dc.docstatus = 1 and dc.contract_type = 'Yarn Dyed' and dci.sales_order = %s and dci.item = %s
+			and ifnull(dci.yarn_batch, '') != ''
+		group by dci.yarn_item, dci.purpose, dci.yarn_batch
+		order by min(dci.idx)
+		""",
+		(sales_order, item_code),
+		as_dict=True,
+	)
+	if not lots:
+		return bom_items
+	out = []
+	for row in bom_items:
+		mine = [l for l in lots if l.yarn_item == row.get("yarn_count") and (l.purpose or "") == (row.get("for") or "")]
+		total_ratio = sum(flt(l.ratio) for l in mine)
+		if not mine or not total_ratio:
+			out.append(row)
+			continue
+		for lot in mine:
+			share = flt(lot.ratio) / total_ratio
+			new = dict(row)
+			new.update(
+				{
+					"yarn_batch": lot.yarn_batch,
+					"ratio": flt(lot.ratio),
+					"yarn_qty": flt(row.get("yarn_qty")) * share,
+					"so_yarn_balance": flt(row.get("so_yarn_balance")) * share,
+					"required_bags": flt(row.get("required_bags")) * share,
+				}
+			)
+			out.append(new)
+	return out

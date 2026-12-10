@@ -468,6 +468,7 @@ function apply_sales_order_item(frm, sales_order, data) {
 		child.weaving_wastage = row.weaving_wastage
 		child.yarn_qty = row.yarn_qty
 		child.so_yarn_balance = row.so_yarn_balance
+		child.yarn_batch = row.yarn_batch
 		child.lbs_per_bag = row.lbs_per_bag
 		child.required_bags = row.required_bags
 	})

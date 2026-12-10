@@ -8,6 +8,7 @@
  "field_order": [
   "for",
   "yarn_count",
+  "yarn_batch",
   "ratio",
   "weaving_wastage",
   "consumption",
@@ -136,6 +137,14 @@
    "fieldtype": "Link",
    "label": "Brand",
    "options": "Brand"
+  },
+  {
+   "fieldname": "yarn_batch",
+   "fieldtype": "Link",
+   "label": "Yarn Batch",
+   "options": "Batch",
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "index_web_pages_for_search": 1,
