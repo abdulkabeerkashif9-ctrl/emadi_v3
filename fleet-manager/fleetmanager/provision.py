@@ -200,8 +200,9 @@ def collect_metrics(r):
     code, out = r.run(
         "echo LOAD $(cut -d' ' -f1 /proc/loadavg); echo CORES $(nproc); "
         "echo INNER $(hostname -I | awk '{print $1}'); "
-        "free -m | awk '/Mem:/{print \"MEM\",$2,$3}'; df -P / | awk 'NR==2{gsub(\"%\",\"\",$5); print \"DISK\",$5}'; "
-        ". /etc/os-release; echo OS $PRETTY_NAME", stream=False)
+        "awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{if(t>0) print \"MEM\", int(t/1024), int((t-a)/1024)}' /proc/meminfo; "
+        "LC_ALL=C df -P / | awk 'NR==2{gsub(\"%\",\"\",$5); print \"DISK\",$5}'; "
+        ". /etc/os-release 2>/dev/null; echo OS $PRETTY_NAME", stream=False)
     m = {}
     for line in out.splitlines():
         p = line.split(None, 1)
@@ -213,10 +214,17 @@ def collect_metrics(r):
         elif k == "CORES":
             m["cores"] = int(v)
         elif k == "MEM":
-            tot, used = (int(i) for i in v.split())
-            m["mem_total_mb"], m["mem_pct"] = tot, round(100 * used / tot)
+            try:
+                tot, used = (int(i) for i in v.split())
+                if tot > 0:
+                    m["mem_total_mb"], m["mem_pct"] = tot, round(100 * used / tot)
+            except ValueError:
+                pass
         elif k == "DISK":
-            m["disk_pct"] = int(v)
+            try:
+                m["disk_pct"] = int(v)
+            except ValueError:
+                pass
         elif k == "OS":
             m["os"] = v
         elif k == "INNER":
@@ -314,14 +322,19 @@ def server_capacity(s):
     m = json.loads(s["metrics"]) if s.get("metrics") else None
     if not m:
         return {"known": False, "ok": False, "score": 999, "reasons": ["no metrics yet - press Refresh"]}
+    missing = [k for k in ("load", "cores", "mem_pct", "disk_pct") if m.get(k) is None]
+    if missing:
+        return {"known": False, "ok": False, "score": 999,
+                "reasons": [f"metrics incomplete (missing: {', '.join(missing)}) - press Refresh"]}
     per_core = m["load"] / max(m["cores"], 1)
     reasons = []
     if per_core > config.MAX_LOAD_PER_CORE: reasons.append(f"CPU load {per_core:.2f}/core")
     if m["mem_pct"] > config.MAX_MEM_PCT: reasons.append(f"RAM {m['mem_pct']}% used")
     if m["disk_pct"] > config.MAX_DISK_PCT: reasons.append(f"disk {m['disk_pct']}% used")
     n_sites = db.q1("SELECT COUNT(*) n FROM sites WHERE server_id=?", (s["id"],))["n"]
-    if m["mem_total_mb"] and n_sites * 700 > m["mem_total_mb"] * 1.5:
-        reasons.append(f"{n_sites} sites on {m['mem_total_mb']} MB RAM")
+    mem_total = m.get("mem_total_mb") or 0
+    if mem_total and n_sites * 700 > mem_total * 1.5:
+        reasons.append(f"{n_sites} sites on {mem_total} MB RAM")
     score = 40 * per_core / config.MAX_LOAD_PER_CORE + 0.35 * m["mem_pct"] + 0.15 * m["disk_pct"] + 2 * n_sites
     return {"known": True, "ok": not reasons, "score": round(score, 1), "reasons": reasons, "sites": n_sites, "metrics": m}
 

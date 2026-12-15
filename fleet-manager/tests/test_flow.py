@@ -198,3 +198,25 @@ def test_nginx_failure_keeps_the_installed_site_and_shows_diagnostics(client, mo
     assert job["status"] == "failed" and "nginx could not reload" in job["log"]
     assert not any("drop-site" in c[1] for c in FakeRunner.calls if c[0] == "run")      # site is kept
     assert [s for s in client.get("/api/sites").json() if s["domain"] == "nginxfail.example.com"]
+
+
+def test_incomplete_metrics_do_not_break_recommend(client):
+    """A server whose stored metrics lack mem_pct must not crash the Customers / placement pages"""
+    from fleetmanager import provision
+    s = db.q1("SELECT * FROM servers WHERE name='vps1'") or db.q1("SELECT * FROM servers LIMIT 1")
+    if not s:
+        return
+    db.x("UPDATE servers SET metrics=? WHERE id=?", ('{"load":0.3,"cores":2}', s["id"]))
+    cap = provision.server_capacity(db.q1("SELECT * FROM servers WHERE id=?", (s["id"],)))
+    assert cap["known"] is False and "mem_pct" in cap["reasons"][0]
+    provision.recommend()
+
+
+def test_collect_metrics_survives_missing_lines():
+    from fleetmanager import provision
+
+    class R:
+        def run(self, cmd, **kw):
+            return 0, "LOAD 0.5\nCORES 2\nINNER 10.0.0.2\nDISK 41\nOS Ubuntu 22.04"
+    m = provision.collect_metrics(R())
+    assert m["disk_pct"] == 41 and "mem_pct" not in m
