@@ -243,37 +243,37 @@ def get_multi_item_weaving_data(sales_order, contract_type=None):
 
 def _split_by_dyed_lots(sales_order, item_code, bom_items):
 	"""Yarn Dyed items: a yarn that was dyed on submitted Yarn Dyed Dyeing Contracts of this Sales Order goes into the BOM as one
-	row per dyed lot - same item and type (For), with the lot's Yarn Batch - instead of the plain TCS row. The yarn qty still
-	to contract is shared between the lots by their ratio, so the yarn balance stays the same."""
+	row per dyed lot - same yarn item and type (For), with the lot's Yarn Batch and Colour - instead of the plain TCS row. The
+	yarn qty still to contract is shared between the lots by their LBS, so the yarn balance stays the same."""
 	lots = frappe.db.sql(
 		"""
-		select dci.yarn_item, dci.purpose, dci.yarn_batch, sum(dci.ratio) as ratio
+		select dci.yarn_item, dci.yarn_batch, dci.color, sum(dci.lbs) as lbs
 		from `tabDyeing Contract Item` dci
 		inner join `tabDyeing Contract` dc on dc.name = dci.parent and dci.parenttype = 'Dyeing Contract'
-		where dc.docstatus = 1 and dc.contract_type = 'Yarn Dyed' and dci.sales_order = %s and dci.item = %s
+		where dc.docstatus = 1 and dc.contract_type = 'Yarn Dyed' and dci.sales_order = %s
 			and ifnull(dci.yarn_batch, '') != ''
-		group by dci.yarn_item, dci.purpose, dci.yarn_batch
+		group by dci.yarn_item, dci.yarn_batch, dci.color
 		order by min(dci.idx)
 		""",
-		(sales_order, item_code),
+		(sales_order,),
 		as_dict=True,
 	)
 	if not lots:
 		return bom_items
 	out = []
 	for row in bom_items:
-		mine = [l for l in lots if l.yarn_item == row.get("yarn_count") and (l.purpose or "") == (row.get("for") or "")]
-		total_ratio = sum(flt(l.ratio) for l in mine)
-		if not mine or not total_ratio:
+		mine = [l for l in lots if l.yarn_item == row.get("yarn_count")]
+		total = sum(flt(l.lbs) for l in mine)
+		if not mine or not total:
 			out.append(row)
 			continue
 		for lot in mine:
-			share = flt(lot.ratio) / total_ratio
+			share = flt(lot.lbs) / total
 			new = dict(row)
 			new.update(
 				{
 					"yarn_batch": lot.yarn_batch,
-					"ratio": flt(lot.ratio),
+					"color": lot.color,
 					"yarn_qty": flt(row.get("yarn_qty")) * share,
 					"so_yarn_balance": flt(row.get("so_yarn_balance")) * share,
 					"required_bags": flt(row.get("required_bags")) * share,

@@ -9,6 +9,7 @@
   "for",
   "yarn_count",
   "yarn_batch",
+  "color",
   "ratio",
   "weaving_wastage",
   "consumption",
@@ -145,6 +146,11 @@
    "options": "Batch",
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "color",
+   "fieldtype": "Data",
+   "label": "Colour"
   }
  ],
  "index_web_pages_for_search": 1,
