@@ -149,8 +149,9 @@
   },
   {
    "fieldname": "color",
-   "fieldtype": "Data",
-   "label": "Colour"
+   "fieldtype": "Link",
+   "label": "Colour",
+   "options": "Color"
   }
  ],
  "index_web_pages_for_search": 1,
